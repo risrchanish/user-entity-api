@@ -46,6 +46,19 @@ aws:
 
 server:
   port: 8082
+
+syncvault:
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+    rag:
+      chunk-size: 2000          # characters, roughly 500 tokens
+      chunk-overlap: 300
+      max-chunks-per-file: 150
+      top-k: 5
+      min-score: 0.0            # raise (for example 0.75) to drop weak matches
+      ask-limit-per-minute: 10
 ---
 spring:
   config:

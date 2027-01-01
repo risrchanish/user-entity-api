@@ -50,6 +50,12 @@ public class GlobalExceptionHandler {
                 .body(new ConflictResponse(exception.getConflictCopyId(), exception.getConflictFileName(), exception.getMessage()));
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> rateLimitExceededException(RateLimitExceededException exception) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(new ErrorResponse(exception.getMessage()));
+    }
+
     @ExceptionHandler(SearchUnavailableException.class)
     public ResponseEntity<ErrorResponse> searchUnavailableException(SearchUnavailableException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)

@@ -2,8 +2,11 @@ package com.syncvault.file_service.controller;
 
 import com.syncvault.file_service.ai.FileAiCoordinator;
 import com.syncvault.file_service.ai.FileSearchService;
+import com.syncvault.file_service.ai.RagService;
+import com.syncvault.file_service.repository.FileMetadataRepository;
 import com.syncvault.file_service.dto.*;
 import com.syncvault.file_service.event.FileEventProducer;
+import com.syncvault.file_service.entity.FileMetadata;
 import com.syncvault.file_service.exception.ErrorResponse;
 import com.syncvault.file_service.exception.FileConflictException;
 import com.syncvault.file_service.service.FileService;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.syncvault.file_service.constant.CommonConstant.HEADER_USER_ID;
@@ -24,12 +28,18 @@ public class FileController {
     private final FileService fileService;
     private final FileAiCoordinator fileAiCoordinator;
     private final FileSearchService fileSearchService;
+    private final RagService ragService;
+    private final FileMetadataRepository fileMetadataRepository;
 
     public FileController(FileService fileService, FileAiCoordinator fileAiCoordinator,
-                          FileSearchService fileSearchService){
+                          FileSearchService fileSearchService,
+                          RagService ragService,
+                          FileMetadataRepository fileMetadataRepository){
         this.fileService = fileService;
         this.fileAiCoordinator = fileAiCoordinator;
         this.fileSearchService = fileSearchService;
+        this.ragService = ragService;
+        this.fileMetadataRepository = fileMetadataRepository;
     }
 
     @PostMapping(value = "/upload", consumes = "multipart/form-data")
@@ -142,5 +152,34 @@ public class FileController {
         }
 
         return ResponseEntity.ok(fileSearchService.search(userId, q));
+    }
+
+    private static final int MAX_QUESTION_LENGTH = 1000;
+
+    @PostMapping("/ask")
+    public ResponseEntity<?> askQuestion(
+            @RequestHeader(HEADER_USER_ID) UUID userId,
+            @RequestBody AskRequest request){
+
+        if (request == null || request.question() == null || request.question().isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(new ErrorResponse("Question must not be blank."));
+        }
+        if (request.question().length() > MAX_QUESTION_LENGTH) {
+            return ResponseEntity.badRequest()
+                    .body(new ErrorResponse("Question must be at most " + MAX_QUESTION_LENGTH + " characters."));
+        }
+
+        return ResponseEntity.ok(ragService.ask(userId, request.question().strip()));
+    }
+
+    @PostMapping("/reindex")
+    public ResponseEntity<?> reindexMyFiles(@RequestHeader(HEADER_USER_ID) UUID userId){
+
+        List<FileMetadata> files =
+                fileMetadataRepository.findByUserIdAndDeletedFalseOrderByCreatedAtDesc(userId);
+        fileAiCoordinator.reindexChunksAsync(userId, files);
+
+        return ResponseEntity.accepted().body(Map.of("filesQueued", files.size()));
     }
 }
